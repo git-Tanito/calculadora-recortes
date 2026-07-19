@@ -1,75 +1,41 @@
-# React + TypeScript + Vite
+# optiCUP v1.1
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Calculadora de optimización de cortes 2D para carpinteros, herreros, vidrieros y cualquier oficio que trabaje con láminas.
 
-Currently, two official plugins are available:
+![optiCUP](https://img.shields.io/badge/version-1.1-blue)
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript)
+![Tailwind](https://img.shields.io/badge/Tailwind-4-06B6D4?logo=tailwindcss)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## ¿Qué hace?
 
-## React Compiler
+Dada una plancha (ej: 90 cm × 125 cm) y una pieza a cortar (ej: 11 cm × 17 cm), optiCUP calcula:
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- **Cantidad máxima** de piezas que caben
+- **Distribución óptima** en el plano
+- **Aprovechamiento** del material (%)
+- **Sobrantes** y desperdicio
 
-## Expanding the ESLint configuration
+## Características
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+- ⚡ Cálculo instantáneo en el navegador (sin servidor)
+- 📐 Vista visual del plano con SVG
+- ✏️ Modo edición manual: arrastra y rota piezas
+- 🔄 Rotación automática para mejor aprovechamiento
+- 📱 Diseño responsive (desktop y móvil)
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+## Tecnologías
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+- React 19 + TypeScript
+- Zustand (estado global)
+- Tailwind CSS 4
+- Vite
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## Autor
 
-```
+**Antonio Estrada** — 2026  
+Todos los derechos reservados.
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+## Licencia
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
-```
+Proyecto privado. No se permite copia, distribución ni modificación sin autorización expresa del autor.
