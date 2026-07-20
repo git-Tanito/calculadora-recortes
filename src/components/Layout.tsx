@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 export default function Layout({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen bg-[#E5E7EB] text-gray-700 font-sans flex flex-col">
-      {/* HEADER */}
       <header className="bg-white border-b border-gray-200 sticky top-0 z-50 shadow-sm">
         <div className="max-w-7xl mx-auto px-4 md:px-10 py-3 md:py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -26,7 +25,6 @@ export default function Layout({ children }: { children: ReactNode }) {
         {children}
       </main>
 
-      {/* FOOTER — Opción 3 con separador */}
       <footer className="bg-white border-t border-gray-200 mt-auto">
         <div className="max-w-7xl mx-auto px-4 md:px-10 py-4 flex flex-col sm:flex-row items-center justify-between gap-2">
           <p className="...">

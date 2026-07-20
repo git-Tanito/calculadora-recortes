@@ -4,8 +4,14 @@ import { useAppStore } from "../store/useappstore";
 import type { CorteConIndex } from "../types";
 
 export default function VistaPlano() {
-  const { plancha, resultados, aprovechamiento, setPieza, girarPieza } =
-    useAppStore();
+  const {
+    plancha,
+    resultados,
+    sobrantes,
+    aprovechamiento,
+    setPieza,
+    girarPieza
+  } = useAppStore();
   const [modoEdicion, setModoEdicion] = useState(false);
   const [piezasEditadas, setPiezasEditadas] = useState<CorteConIndex[]>([]);
   const [piezaSeleccionada, setPiezaSeleccionada] = useState<string | null>(
@@ -20,6 +26,9 @@ export default function VistaPlano() {
     offsetY: number;
   } | null>(null);
 
+  const haMovidoRef = useRef(false);
+  const isDraggingRef = useRef(false);
+
   const MARGEN = 16;
   const anchoSvg = (plancha?.ancho || 0) + MARGEN * 2;
   const altoSvg = (plancha?.alto || 0) + MARGEN * 2;
@@ -33,6 +42,7 @@ export default function VistaPlano() {
         }))
       );
       setHayColision(false);
+      setPiezaSeleccionada(null);
     }
   }, [resultados, modoEdicion]);
 
@@ -47,6 +57,25 @@ export default function VistaPlano() {
     el.addEventListener("touchmove", handler, { passive: false });
     return () => el.removeEventListener("touchmove", handler);
   }, [modoEdicion]);
+
+  useEffect(() => {
+    const handleGlobalMouseUp = () => {
+      isDraggingRef.current = false;
+      dragRef.current = null;
+    };
+    const handleGlobalTouchEnd = () => {
+      isDraggingRef.current = false;
+      dragRef.current = null;
+    };
+
+    window.addEventListener("mouseup", handleGlobalMouseUp);
+    window.addEventListener("touchend", handleGlobalTouchEnd);
+
+    return () => {
+      window.removeEventListener("mouseup", handleGlobalMouseUp);
+      window.removeEventListener("touchend", handleGlobalTouchEnd);
+    };
+  }, []);
 
   const detectarColision = useCallback(
     (pieza: CorteConIndex, lista: CorteConIndex[]): boolean => {
@@ -110,23 +139,22 @@ export default function VistaPlano() {
       return;
     }
 
-    // FIX: No llamar preventDefault en eventos táctiles pasivos.
-    // En su lugar, marcamos el inicio del drag y el touchmove global (no pasivo) se encarga de prevenir scroll.
-    // if ("touches" in e) e.preventDefault();  ← ELIMINADO
-
     const { x, y } = getMousePos(e);
     dragRef.current = {
       id: pieza.id,
       offsetX: x - pieza.x,
       offsetY: y - pieza.y
     };
-    setPiezaSeleccionada(pieza.id);
+
+    isDraggingRef.current = true;
+    haMovidoRef.current = false;
+
+    setPiezaSeleccionada((prev) => (prev === pieza.id ? prev : pieza.id));
   };
 
   const handleMouseMove = (e: React.MouseEvent | React.TouchEvent) => {
     if (!modoEdicion || !dragRef.current) return;
 
-    // FIX: Solo prevenir default en mouse events. En touch, el listener global en containerRef ya se encarga.
     if (!("touches" in e)) {
       e.preventDefault();
     }
@@ -183,6 +211,10 @@ export default function VistaPlano() {
     newX = Math.max(0, Math.min(newX, plancha.ancho - p.ancho));
     newY = Math.max(0, Math.min(newY, plancha.alto - p.alto));
 
+    if (p.x !== newX || p.y !== newY) {
+      haMovidoRef.current = true;
+    }
+
     const actualizadas = piezasEditadas.map((pz) =>
       pz.id === id ? { ...pz, x: newX, y: newY } : pz
     );
@@ -192,6 +224,7 @@ export default function VistaPlano() {
   };
 
   const handleMouseUp = () => {
+    isDraggingRef.current = false;
     dragRef.current = null;
   };
 
@@ -217,6 +250,7 @@ export default function VistaPlano() {
     }
     setModoEdicion(false);
     setHayColision(false);
+    setPiezaSeleccionada(null);
     const actualizados = resultados.map((r) => {
       const editado = piezasEditadas.find((p) => p.id === r.id);
       return editado
@@ -230,6 +264,14 @@ export default function VistaPlano() {
         : r;
     });
     useAppStore.setState({ resultados: actualizados });
+  };
+
+  const cancelarEdicion = () => {
+    setModoEdicion(false);
+    setPiezaSeleccionada(null);
+    setPiezasEditadas(resultados.map((c, i) => ({ ...c, originalIndex: i })));
+    setHayColision(false);
+    dragRef.current = null;
   };
 
   const hayResultados = resultados.length > 0;
@@ -292,18 +334,12 @@ export default function VistaPlano() {
               >
                 💾 Guardar
               </button>
+
               <button
-                onClick={() => {
-                  setModoEdicion(false);
-                  setPiezasEditadas(
-                    resultados.map((c, i) => ({ ...c, originalIndex: i }))
-                  );
-                  setPiezaSeleccionada(null);
-                  setHayColision(false);
-                }}
+                onClick={cancelarEdicion}
                 className="text-[9px] font-bold text-gray-500 bg-gray-100 px-2 py-1 rounded hover:bg-gray-200 uppercase cursor-pointer"
               >
-                X
+                Cancelar
               </button>
             </>
           ) : (
@@ -319,7 +355,14 @@ export default function VistaPlano() {
       <div className="lg:hidden absolute top-3 left-3 right-3 z-10 flex justify-between items-center pointer-events-none">
         <div className="pointer-events-auto flex gap-1.5">
           <button
-            onClick={() => useAppStore.setState({ resultados: [] })}
+            onClick={() => {
+              setModoEdicion(false);
+              setPiezaSeleccionada(null);
+              setPiezasEditadas([]);
+              setHayColision(false);
+              dragRef.current = null;
+              useAppStore.setState({ resultados: [] });
+            }}
             className="text-[11px] font-bold text-gray-700 bg-white/95 border border-gray-200 px-3 py-2 rounded-lg shadow-md flex items-center gap-1.5 active:scale-95 transition-all group cursor-pointer"
           >
             <span className="text-sm font-black transform group-hover:-translate-x-0.5 transition-transform">
@@ -360,6 +403,13 @@ export default function VistaPlano() {
                 className="text-[10px] font-bold text-white bg-green-600 px-3 py-2 rounded-lg shadow-md cursor-pointer"
               >
                 ✓ OK
+              </button>
+              {/* FIX: Botón Cancelar móvil */}
+              <button
+                onClick={cancelarEdicion}
+                className="text-[10px] font-bold text-gray-500 bg-gray-100 px-3 py-2 rounded-lg shadow-md active:scale-95 cursor-pointer"
+              >
+                ✕ Cancelar
               </button>
             </>
           ) : (
@@ -422,11 +472,20 @@ export default function VistaPlano() {
             </text>
 
             {piezasAMostrar.map((pieza) => {
-              if (!pieza) return null;
+              if (
+                !pieza ||
+                !pieza.ancho ||
+                !pieza.alto ||
+                pieza.ancho <= 0 ||
+                pieza.alto <= 0
+              )
+                return null;
+
               const isSelected = piezaSeleccionada === pieza.id;
               const isColision =
                 modoEdicion &&
                 detectarColision(pieza as CorteConIndex, piezasEditadas);
+
               const strokeColor = isColision
                 ? "#EF4444"
                 : isSelected
@@ -434,14 +493,17 @@ export default function VistaPlano() {
                   : modoEdicion
                     ? "#3B82F6"
                     : "#4B5563";
+
               const fillColor = isColision
                 ? "rgba(239, 68, 68, 0.08)"
                 : isSelected
                   ? "rgba(37, 99, 235, 0.08)"
                   : "rgba(37, 99, 235, 0.01)";
-              const fontSize = Math.min(pieza.ancho, pieza.alto) * 0.15;
-              const clampedFont =
-                fontSize > 12 ? 10 : fontSize < 4 ? 3 : fontSize;
+
+              const minDim = Math.min(pieza.ancho, pieza.alto);
+              const fontSize =
+                isFinite(minDim) && minDim > 0 ? minDim * 0.15 : 5;
+              const clampedFont = Math.max(3, Math.min(10, fontSize));
 
               return (
                 <g
@@ -464,36 +526,66 @@ export default function VistaPlano() {
                     strokeWidth={isColision || isSelected ? "0.8" : "0.3"}
                   />
                   <text
-                    x={pieza.ancho / 2}
-                    y={clampedFont * 1.2}
+                    x={pieza.ancho / 2.1}
+                    y={clampedFont * 1.1}
                     textAnchor="middle"
-                    style={{ fontSize: `${clampedFont * 0.7}px` }}
-                    className={`font-mono font-bold ${isColision ? "fill-red-600" : "fill-blue-600"} select-none pointer-events-none`}
-                  >
-                    {pieza.ancho}
-                  </text>
-                  <text
-                    x={clampedFont * 0.8}
-                    y={pieza.alto / 2}
-                    textAnchor="middle"
-                    style={{ fontSize: `${clampedFont * 0.7}px` }}
-                    transform={`rotate(-90, ${clampedFont * 0.6}, ${pieza.alto / 2})`}
-                    className="fill-gray-400 font-mono select-none pointer-events-none"
-                  >
-                    {pieza.alto}
-                  </text>
-                  <text
-                    x={pieza.ancho - 2}
-                    y={pieza.alto - 2}
-                    textAnchor="end"
                     style={{ fontSize: `${clampedFont * 0.6}px` }}
-                    className="fill-gray-300 font-bold opacity-60 select-none pointer-events-none"
+                    className={` font-medium ${isColision ? "fill-red-600" : "fill-blue-600"} select-none pointer-events-none`}
                   >
-                    #{(pieza as CorteConIndex).originalIndex + 1}
+                    {pieza.ancho} cm
+                  </text>
+                  <text
+                    x={clampedFont * 1.8}
+                    y={pieza.alto / 1.9}
+                    textAnchor="middle"
+                    style={{ fontSize: `${clampedFont * 0.6}px` }}
+                    transform={`rotate(-90, ${clampedFont * 0.6}, ${pieza.alto / 2})`}
+                    className="fill-indigo-500 font-medium select-none pointer-events-none"
+                  >
+                    {pieza.alto} cm
                   </text>
                 </g>
               );
             })}
+
+            {/* SOBRANTES */}
+            {!modoEdicion &&
+              sobrantes?.map((sobrante) => {
+                if (!sobrante || !sobrante.ancho || !sobrante.alto) return null;
+
+                const minDim = Math.min(sobrante.ancho, sobrante.alto);
+                const fontSize =
+                  isFinite(minDim) && minDim > 0 ? minDim * 0.12 : 4;
+                const clampedFont = Math.max(2.5, Math.min(7, fontSize));
+
+                return (
+                  <g
+                    key={sobrante.id}
+                    transform={`translate(${sobrante.x}, ${sobrante.y})`}
+                    className="opacity-40 hover:opacity-70 transition-opacity"
+                  >
+                    <rect
+                      width={sobrante.ancho}
+                      height={sobrante.alto}
+                      fill="rgba(156, 163, 175, 0.1)"
+                      stroke="#9CA3AF"
+                      strokeWidth="0.3"
+                      strokeDasharray="2,2"
+                    />
+
+                    <text
+                      x={sobrante.ancho / 2}
+                      y={sobrante.alto / 8 - clampedFont * -1}
+                      textAnchor="middle"
+                      style={{ fontSize: `${clampedFont * 0.7}px` }}
+                      className="fill-red-500 font-mono font-bold  "
+                    >
+                      {sobrante.ancho.toFixed(1)} cm ×{" "}
+                      {sobrante.alto.toFixed(1)} cm
+                    </text>
+                  </g>
+                );
+              })}
           </g>
         </svg>
       </div>

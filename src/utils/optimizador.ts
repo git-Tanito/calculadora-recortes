@@ -1,213 +1,158 @@
 // src/utils/optimizador.ts
 import type { Plancha, Pieza, Corte } from "../types";
 
-const EPSILON = 0.001;
-
-interface Espacio {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
+interface Resultado {
+  cortes: Corte[];
+  sobrantes: Corte[];
 }
 
-/**
- * Algoritmo de corte 2D tipo guillotina (bottom-left).
- * Protegido contra bucles infinitos y errores de precisión flotante.
- */
-export function optimizarCortes(
-  plancha: Plancha,
-  pieza: Pieza
-): { cortes: Corte[]; sobrantes: Corte[] } {
-  // Validaciones de entrada
+export function optimizarCortes(plancha: Plancha, pieza: Pieza): Resultado {
   if (
-    !plancha?.ancho ||
-    !plancha?.alto ||
-    !pieza?.ancho ||
-    !pieza?.alto ||
-    plancha.ancho <= 0 ||
-    plancha.alto <= 0 ||
     pieza.ancho <= 0 ||
-    pieza.alto <= 0
+    pieza.alto <= 0 ||
+    plancha.ancho <= 0 ||
+    plancha.alto <= 0
   ) {
     return { cortes: [], sobrantes: [] };
   }
 
-  // Si la pieza no cabe ni siquiera girada, no hay nada que hacer
-  const cabeNormal = pieza.ancho <= plancha.ancho && pieza.alto <= plancha.alto;
-  const cabeGirada = pieza.alto <= plancha.ancho && pieza.ancho <= plancha.alto;
+  const cache = new Map<string, Resultado>();
 
-  if (!cabeNormal && !cabeGirada) {
-    return { cortes: [], sobrantes: [] };
-  }
+  let llamadas = 0;
+  const MAX_LLAMADAS = 50000;
 
-  // Probar ambas orientaciones y quedarse con la mejor
-  const resultadoNormal = intentarColocar(plancha, pieza.ancho, pieza.alto);
-  const resultadoGirado = intentarColocar(plancha, pieza.alto, pieza.ancho);
+  function calcular(
+    anchoDisponible: number,
+    altoDisponible: number,
+    offsetX = 0,
+    offsetY = 0,
+    profundidad = 0
+  ): Resultado {
+    const key = `${anchoDisponible.toFixed(2)},${altoDisponible.toFixed(2)},${offsetX.toFixed(2)},${offsetY.toFixed(2)}`;
 
-  const mejor =
-    resultadoGirado.cortes.length > resultadoNormal.cortes.length
-      ? resultadoGirado
-      : resultadoNormal;
+    if (cache.has(key)) return cache.get(key)!;
 
-  // Calcular sobrantes como Corte[]
-  const sobrantes = calcularSobrantes(plancha, mejor.cortes);
-
-  return { cortes: mejor.cortes, sobrantes };
-}
-
-function intentarColocar(
-  plancha: Plancha,
-  pw: number,
-  ph: number
-): { cortes: Corte[] } {
-  const cortes: Corte[] = [];
-  let idCounter = 0;
-
-  const espacios: Espacio[] = [
-    { x: 0, y: 0, w: plancha.ancho, h: plancha.alto }
-  ];
-
-  const MAX_ITER = 100000;
-  let iter = 0;
-
-  while (espacios.length > 0) {
-    iter++;
-    if (iter > MAX_ITER) {
-      console.warn("optimizarCortes: límite de seguridad alcanzado");
-      break;
+    llamadas++;
+    if (llamadas > MAX_LLAMADAS) {
+      console.warn("Límite de recursión alcanzado");
+      return { cortes: [], sobrantes: [] };
     }
 
-    // Ordenar por bottom-left (menor Y primero, luego menor X)
-    espacios.sort((a, b) => {
-      if (Math.abs(a.y - b.y) > EPSILON) return a.y - b.y;
-      return a.x - b.x;
+    const w = Math.round(anchoDisponible * 100) / 100;
+    const h = Math.round(altoDisponible * 100) / 100;
+
+    const cabeNormal = w >= pieza.ancho && h >= pieza.alto;
+    const cabeGirada = w >= pieza.alto && h >= pieza.ancho;
+
+    if (!cabeNormal && !cabeGirada) {
+      const sobrantes =
+        w > 0.5 && h > 0.5
+          ? [
+              {
+                id: `sobr-${offsetX}-${offsetY}`,
+                x: offsetX,
+                y: offsetY,
+                ancho: w,
+                alto: h
+              }
+            ]
+          : [];
+      const res = { cortes: [], sobrantes };
+      cache.set(key, res);
+      return res;
+    }
+
+    let mejor: Resultado = { cortes: [], sobrantes: [] };
+
+    const combinar = (
+      corte: Corte,
+      r1: Resultado,
+      r2: Resultado
+    ): Resultado => ({
+      cortes: [corte, ...r1.cortes, ...r2.cortes],
+      sobrantes: [...r1.sobrantes, ...r2.sobrantes]
     });
 
-    const esp = espacios[0];
+    if (cabeNormal) {
+      const pw = pieza.ancho;
+      const ph = pieza.alto;
 
-    // ¿Cabe la pieza en este espacio?
-    if (pw <= esp.w + EPSILON && ph <= esp.h + EPSILON) {
-      // Colocar pieza
-      cortes.push({
-        id: `corte-${idCounter++}`,
-        x: esp.x,
-        y: esp.y,
+      const corteA: Corte = {
+        id: `c-${offsetX}-${offsetY}-n`,
+        x: offsetX,
+        y: offsetY,
         ancho: pw,
         alto: ph
-      });
+      };
+      const derA = calcular(w - pw, h, offsetX + pw, offsetY, profundidad + 1);
+      const abajoA = calcular(
+        pw,
+        h - ph,
+        offsetX,
+        offsetY + ph,
+        profundidad + 1
+      );
+      const optA = combinar(corteA, derA, abajoA);
 
-      // Calcular sobrantes tras colocar la pieza
-      const derechaW = esp.w - pw;
-      const arribaH = esp.h - ph;
+      const corteB: Corte = { ...corteA };
+      const derB = calcular(w - pw, ph, offsetX + pw, offsetY, profundidad + 1);
+      const abajoB = calcular(
+        w,
+        h - ph,
+        offsetX,
+        offsetY + ph,
+        profundidad + 1
+      );
+      const optB = combinar(corteB, derB, abajoB);
 
-      // Remover espacio usado
-      espacios.shift();
-
-      // Espacio a la derecha (misma altura que la pieza)
-      if (derechaW > EPSILON) {
-        espacios.push({
-          x: esp.x + pw,
-          y: esp.y,
-          w: derechaW,
-          h: ph
-        });
-      }
-
-      // Espacio arriba (todo el ancho original del espacio)
-      if (arribaH > EPSILON) {
-        espacios.push({
-          x: esp.x,
-          y: esp.y + ph,
-          w: esp.w,
-          h: arribaH
-        });
-      }
-    } else {
-      // No cabe, descartar este espacio
-      espacios.shift();
+      mejor = optA.cortes.length >= optB.cortes.length ? optA : optB;
     }
-  }
 
-  return { cortes };
-}
+    if (cabeGirada) {
+      const pw = pieza.alto;
+      const ph = pieza.ancho;
 
-/**
- * Calcula los sobrantes como Corte[] (misma estructura que los cortes).
- * Representa los espacios libres restantes en la plancha.
- */
-function calcularSobrantes(plancha: Plancha, cortes: Corte[]): Corte[] {
-  if (cortes.length === 0) {
-    return [
-      {
-        id: "sobrante-0",
-        x: 0,
-        y: 0,
-        ancho: plancha.ancho,
-        alto: plancha.alto
-      }
-    ];
-  }
+      const corteA: Corte = {
+        id: `c-${offsetX}-${offsetY}-g`,
+        x: offsetX,
+        y: offsetY,
+        ancho: pw,
+        alto: ph
+      };
+      const derA = calcular(w - pw, h, offsetX + pw, offsetY, profundidad + 1);
+      const abajoA = calcular(
+        pw,
+        h - ph,
+        offsetX,
+        offsetY + ph,
+        profundidad + 1
+      );
+      const optA = combinar(corteA, derA, abajoA);
 
-  // Simplificación: calculamos el área libre y la representamos como un solo rectángulo
-  // Para un cálculo exacto de sobrantes por posición se necesitaría un algoritmo más complejo
-  const areaPlancha = plancha.ancho * plancha.alto;
-  const areaUsada = cortes.reduce((sum, c) => sum + c.ancho * c.alto, 0);
-  const areaLibre = Math.max(0, areaPlancha - areaUsada);
+      const corteB: Corte = { ...corteA };
+      const derB = calcular(w - pw, ph, offsetX + pw, offsetY, profundidad + 1);
+      const abajoB = calcular(
+        w,
+        h - ph,
+        offsetX,
+        offsetY + ph,
+        profundidad + 1
+      );
+      const optB = combinar(corteB, derB, abajoB);
 
-  if (areaLibre <= EPSILON) return [];
+      const mejorGirada =
+        optA.cortes.length >= optB.cortes.length ? optA : optB;
 
-  // Encontrar el espacio libre más grande (simplificación)
-  // Ordenamos cortes por Y descendente para encontrar el "techo" más alto
-  const cortesOrdenados = [...cortes].sort(
-    (a, b) => b.y + b.alto - (a.y + a.alto)
-  );
-  const alturaMaxima = cortesOrdenados[0]?.y + cortesOrdenados[0]?.alto || 0;
-
-  if (alturaMaxima < plancha.alto - EPSILON) {
-    // Hay espacio arriba de todas las piezas
-    return [
-      {
-        id: "sobrante-arriba",
-        x: 0,
-        y: alturaMaxima,
-        ancho: plancha.ancho,
-        alto: plancha.alto - alturaMaxima
-      }
-    ];
-  }
-
-  // Si no hay espacio arriba, buscar huecos laterales (simplificado)
-  const cortesPorFila = [...cortes].sort((a, b) => {
-    if (Math.abs(a.y - b.y) > EPSILON) return a.y - b.y;
-    return a.x - b.x;
-  });
-
-  const sobrantes: Corte[] = [];
-  let sobranteId = 0;
-
-  // Detectar huecos entre piezas en la misma fila
-  for (let i = 0; i < cortesPorFila.length - 1; i++) {
-    const actual = cortesPorFila[i];
-    const siguiente = cortesPorFila[i + 1];
-
-    if (Math.abs(actual.y - siguiente.y) < EPSILON) {
-      // Misma fila
-      const huecoX = actual.x + actual.ancho;
-      const huecoW = siguiente.x - huecoX;
-
-      if (huecoW > EPSILON) {
-        sobrantes.push({
-          id: `sobrante-${sobranteId++}`,
-          x: huecoX,
-          y: actual.y,
-          ancho: huecoW,
-          alto: actual.alto
-        });
+      if (mejorGirada.cortes.length > mejor.cortes.length) {
+        mejor = mejorGirada;
       }
     }
+
+    cache.set(key, mejor);
+    return mejor;
   }
 
-  return sobrantes;
+  return calcular(plancha.ancho, plancha.alto);
 }
 
 export function calcularAprovechamiento(
@@ -215,12 +160,9 @@ export function calcularAprovechamiento(
   pieza: Pieza,
   cantidad: number
 ): number {
-  if (!plancha?.ancho || !plancha?.alto || cantidad <= 0) return 0;
-
   const areaPlancha = plancha.ancho * plancha.alto;
   const areaPiezas = pieza.ancho * pieza.alto * cantidad;
-
-  if (areaPlancha <= 0) return 0;
-
-  return Math.min((areaPiezas / areaPlancha) * 100, 100);
+  return areaPlancha > 0
+    ? Math.min(Number(((areaPiezas / areaPlancha) * 100).toFixed(2)), 100)
+    : 0;
 }

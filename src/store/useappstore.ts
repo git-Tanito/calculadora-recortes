@@ -1,5 +1,5 @@
+// src/store/useappstore.ts
 import { create } from "zustand";
-
 import type { AppState, Pieza } from "../types";
 import { calcularAprovechamiento, optimizarCortes } from "../utils/optimizador";
 
@@ -15,26 +15,22 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setResultados: (resultados, sobrantes, aprovechamiento) =>
     set({ resultados, sobrantes, aprovechamiento }),
-  // src/store/useappstore.ts
+
   optimizar: () => {
     const { plancha, pieza } = get();
-    if (plancha.ancho <= 0 || pieza.ancho <= 0) return;
 
-    // Ejecutar en siguiente tick para no bloquear el render
-    setTimeout(() => {
-      const { cortes, sobrantes } = optimizarCortes(plancha, pieza);
-      const aprovechamiento = calcularAprovechamiento(
-        plancha,
-        pieza,
-        cortes.length
-      );
-      set({ resultados: cortes, sobrantes, aprovechamiento });
-    }, 0);
+    const { cortes, sobrantes } = optimizarCortes(plancha, pieza);
+    const aprovechamiento = calcularAprovechamiento(
+      plancha,
+      pieza,
+      cortes.length
+    );
+
+    set({ resultados: cortes, sobrantes, aprovechamiento });
   },
 
   girarPieza: () => {
     const { pieza, plancha } = get();
-    if (pieza.ancho === 0 || pieza.alto === 0) return;
 
     const girada: Pieza = { ancho: pieza.alto, alto: pieza.ancho };
 
